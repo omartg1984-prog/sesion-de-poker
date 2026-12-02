@@ -44,6 +44,14 @@ import { calcularRepartoCash, invertidoDe } from './partida/comun'
 import { dineroDeLaCaja } from '../lib/distribution'
 import { num } from '../lib/money'
 import { RELOJ_PARADO, pausarReloj, type Estructura, type RelojTorneo } from '../lib/torneo'
+import Mesas from './partida/Mesas'
+import {
+  guardarSorteo,
+  leerSorteo,
+  MINIMO_PARA_MESAS,
+  SORTEO_VACIO,
+  type Sorteo,
+} from '../lib/mesas'
 import TiempoDeJuego from './partida/TiempoDeJuego'
 import LaPartida from './partida/LaPartida'
 import PartidaCash, { PESTANAS_CASH, type PestanaCash } from './partida/PartidaCash'
@@ -58,7 +66,7 @@ import PartidaTorneo, {
   type PestanaTorneo,
 } from './partida/PartidaTorneo'
 
-type Pestana = PestanaCash | PestanaTorneo | 'numeros'
+type Pestana = PestanaCash | PestanaTorneo | 'numeros' | 'mesas'
 
 /**
  * Junta los cambios seguidos y manda uno solo por campo: teclear un monto no dispara
@@ -98,6 +106,15 @@ export default function PartidaScreen() {
   const [datos, setDatos] = useState<DetallePartida | null>(null)
   const [miembros, setMiembros] = useState<Miembro[]>([])
   const [pestana, setPestana] = useState<Pestana>('jugadores')
+  /*
+   * El sorteo de las mesas de la noche.
+   *
+   * Vive en el teléfono del que sortea y no en la base, a propósito: la vez pasada esto
+   * se guardaba en una columna nueva de `partidas`, la migración no se aplicó en
+   * producción y arrancar una partida tronaba toda la noche. Así, si algo falla, falla
+   * el sorteo y la noche sigue; para que lo vean los demás se manda al grupo.
+   */
+  const [sorteo, setSorteo] = useState<Sorteo>(SORTEO_VACIO)
   const [cargando, setCargando] = useState(true)
   const [eligiendo, setEligiendo] = useState(false)
   const [seleccion, setSeleccion] = useState<Record<string, number>>({})
@@ -173,10 +190,32 @@ export default function PartidaScreen() {
      el banco, aunque haya otros admins en la liga. */
   const puedeContar = !cerrada
   const soyJefe = !!datos?.soyJefe
+  /*
+   * La pestaña de mesas no sale siempre: la noche de seis juega en una mesa y no tiene
+   * por qué cargar con un botón que no va a tocar. Aparece cuando llega gente de más, y
+   * se queda mientras haya un sorteo hecho aunque luego se vayan algunos.
+   */
+  const cuantosVan = datos?.participaciones.length ?? 0
+  const conMesas =
+    !esTorneo && !esTornecash && (sorteo.ronda > 0 || (!cerrada && cuantosVan >= MINIMO_PARA_MESAS))
+  const base = esTorneo ? PESTANAS_TORNEO : esTornecash ? PESTANAS_TORNECASH : PESTANAS_CASH
   const pestanas = [
-    ...(esTorneo ? PESTANAS_TORNEO : esTornecash ? PESTANAS_TORNECASH : PESTANAS_CASH),
+    base[0],
+    /* Justo después del registro: se sortea cuando ya se sabe quiénes llegaron. */
+    ...(conMesas ? [{ id: 'mesas' as const, label: 'Mesas' }] : []),
+    ...base.slice(1),
     { id: 'numeros' as const, label: 'Estadísticas' },
   ]
+
+  /** Lo guardado es de esta partida y de este teléfono. */
+  useEffect(() => {
+    setSorteo(leerSorteo(partidaId))
+  }, [partidaId])
+
+  const cambiarSorteo = (s: Sorteo) => {
+    setSorteo(s)
+    guardarSorteo(partidaId, s)
+  }
 
   /** Cambia una participación en pantalla al instante y la manda al servidor con retraso. */
   const tocar = (
@@ -616,6 +655,15 @@ export default function PartidaScreen() {
             </button>
           )}
         </section>
+      ) : pestana === 'mesas' ? (
+        <Mesas
+          participaciones={datos.participaciones}
+          nombrePartida={datos.partida.nombre || datos.partida.fecha}
+          nombreLiga={datos.liga.nombre}
+          sorteo={sorteo}
+          puedeEditar={puedeEditar}
+          onSorteo={cambiarSorteo}
+        />
       ) : pestana === 'numeros' ? (
         <Numeros {...comunes} torneo={torneo} />
       ) : esTorneo ? (
