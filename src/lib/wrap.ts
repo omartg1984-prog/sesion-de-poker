@@ -1,5 +1,35 @@
-import type { Posicion, TablaPosiciones, Temporada } from './api'
 import { EPS } from './money'
+
+/*
+ * Lo que se necesita de la tabla, dicho aquí y no traído de `api.ts`: esto corre en el
+ * teléfono y también en el servidor, y cada lado tiene su propia tabla.
+ */
+interface Posicion {
+  usuarioId: string
+  nombre: string
+  foto: string | null
+  partidas: number
+  balance: number
+  mejor: number
+  peor: number
+  puntos: number
+  mejorRacha: number
+  serie: number[]
+  recompras: number
+  montoRecompras: number
+  puedePodio?: boolean
+  detalle?: { fecha: string; nombre: string | null; resultado: number }[]
+}
+
+export interface TablaDelWrap {
+  posiciones: Posicion[]
+  partidasContadas: number
+  dineroMovido: number
+  promedioMesa: number
+  mayorMesa: { monto: number; detalle: string } | null
+  fechas: string[]
+  caraACara: { a: string; b: string; ganoA: number; ganoB: number }[]
+}
 
 /*
  * El wrap de la temporada: la historia del semestre contada en una baraja.
@@ -103,7 +133,7 @@ function cuando(p: Posicion, resultado: number): string {
 /** Con menos de esto no hay temporada que contar. */
 export const NOCHES_MINIMAS = 3
 
-export function armarWrap(t: TablaPosiciones): Wrap | null {
+export function armarWrap(t: TablaDelWrap): Wrap | null {
   if (t.partidasContadas < NOCHES_MINIMAS || t.posiciones.length < 2) return null
 
   const todos = t.posiciones
@@ -390,9 +420,13 @@ export function cambiosDeLider(series: number[][]): number {
   return cambios
 }
 
+/** El link que lo abre. Se ve sin cuenta: ver `worker/wrap.ts`. */
+export const linkDelWrap = (origen: string, ligaId: string, temporada: string | null) =>
+  `${origen}/?wrap=${encodeURIComponent(ligaId)}&temporada=${encodeURIComponent(temporada ?? 'todo')}`
+
 /** Lo que se manda al chat. No dice quién ganó: para eso hay que abrirlo. */
 export const mensajeDelWrap = (liga: string, temporada: string | null, link: string) =>
-  `🃏 Ya salió el resumen de ${temporada ? `${temporada}, ` : ''}${liga}. Entra a OnlyCards a verlo, carta por carta:\n${link}`
+  `🃏 Ya salió el resumen de ${temporada ? `${temporada}, ` : ''}${liga}. Ábrelo y velo carta por carta, sin usuario ni PIN:\n${link}`
 
 /** Cuántos días antes del cierre se puede abrir: la posada suele caer antes del día 31. */
 const DIAS_DE_GRACIA = 7
@@ -404,7 +438,7 @@ const DIAS_DE_GRACIA = 7
  * temporadas no hay cierre que esperar. Y una sin fecha de cierre sigue corriendo: ahí
  * sólo lo ve un admin, que es quien puede ponérsela.
  */
-export function wrapListo(temporada: Temporada | null, hoy: string): boolean {
+export function wrapListo(temporada: { hasta: string | null } | null, hoy: string): boolean {
   if (temporada === null) return true
   if (temporada.hasta === null) return false
   const [a, m, d] = temporada.hasta.split('-').map(Number)

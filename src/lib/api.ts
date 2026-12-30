@@ -3,6 +3,7 @@
  * errores del servidor a `ErrorApi`, cuyo mensaje ya viene en español listo para
  * enseñarse tal cual al usuario.
  */
+import type { Wrap } from './wrap'
 import type { ChipColor, Chips } from '../store/types'
 import type { Estructura, RelojTorneo } from './torneo'
 import type { SeccionReglas } from './reglas'
@@ -542,6 +543,13 @@ export interface Temporada {
   hasta: string | null
 }
 
+/** Lo que contesta el link del wrap: las cartas ya armadas. */
+export interface WrapPublico {
+  liga: Pick<Liga, 'id' | 'nombre' | 'foto'>
+  temporada: Temporada | null
+  datos: Wrap
+}
+
 /** Quién se llevó una temporada. */
 export interface Laureado {
   usuarioId: string
@@ -655,6 +663,11 @@ export const api = {
   /**
    * La tabla. Sin `temporada` sale la que corre hoy; con 'todo', la liga entera.
    */
+  /** El resumen de una temporada. No necesita sesión. */
+  wrap: (ligaId: string, temporada: string) =>
+    pedir<WrapPublico>(
+      `wrap/${encodeURIComponent(ligaId)}/${encodeURIComponent(temporada)}`,
+    ),
   posiciones: (ligaId: string, temporada?: string | null) =>
     pedir<TablaPosiciones>(
       `ligas/${ligaId}/posiciones${temporada ? `?temporada=${encodeURIComponent(temporada)}` : ''}`,

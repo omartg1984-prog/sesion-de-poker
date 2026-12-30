@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { calcularPosiciones } from '../posiciones'
+import { calcularPosiciones, type TablaLiga } from '../posiciones'
+import { rutas } from '../rutas'
 import type { Env } from '../tipos'
-import type { TablaPosiciones } from '../../src/lib/api'
 import { armarWrap, cambiosDeLider, juntar, mensajeDelWrap, wrapListo } from '../../src/lib/wrap'
 
 /*
@@ -10,7 +10,14 @@ import { armarWrap, cambiosDeLider, juntar, mensajeDelWrap, wrapListo } from '..
  */
 type Mesa = Record<string, [puso: number, saco: number, recompra?: number]>
 
-async function tablaDe(mesas: Mesa[], puntos: string | null = null): Promise<TablaPosiciones> {
+interface Temp {
+  id: string
+  nombre: string
+  desde: string
+  hasta: string | null
+}
+
+function baseDe(mesas: Mesa[], puntos: string | null = null, temporadas: Temp[] = []): Env {
   const partidas = mesas.map((_, i) => ({
     id: `p${i}`,
     fecha: `2026-08-${String(i + 1).padStart(2, '0')}`,
@@ -23,7 +30,7 @@ async function tablaDe(mesas: Mesa[], puntos: string | null = null): Promise<Tab
       partida_id: `p${i}`,
       usuario_id: u,
       nombre: u,
-      usuario: u,
+      usuario: `login-${u}`,
       foto: null,
       entrada,
       recompras: JSON.stringify(recompra ? [{ dinero: recompra }] : []),
@@ -38,21 +45,34 @@ async function tablaDe(mesas: Mesa[], puntos: string | null = null): Promise<Tab
       ? participaciones
       : sql.includes("estado = 'cerrada'")
         ? partidas
-        : []
-  const env = {
+        : sql.includes('FROM temporadas')
+          ? temporadas
+          : []
+  return {
     DB: {
       prepare: (sql: string) => ({
         bind: () => ({
           all: async () => ({ results: contesta(sql) }),
-          first: async () => ({ colores: JSON.stringify([{ key: 'x', value: 1 }]), puntos }),
+          first: async () =>
+            sql.includes('FROM sesiones')
+              ? null
+              : {
+                  id: 'l',
+                  nombre: 'Liga',
+                  foto: null,
+                  colores: JSON.stringify([{ key: 'x', value: 1 }]),
+                  puntos,
+                },
         }),
       }),
     },
   } as unknown as Env
-  return (await calcularPosiciones(env, 'l')) as TablaPosiciones
 }
 
-const carta = (t: TablaPosiciones, id: string) => armarWrap(t)?.cartas.find((c) => c.id === id)
+const tablaDe = (mesas: Mesa[], puntos: string | null = null): Promise<TablaLiga> =>
+  calcularPosiciones(baseDe(mesas, puntos), 'l')
+
+const carta = (t: TablaLiga, id: string) => armarWrap(t)?.cartas.find((c) => c.id === id)
 
 describe('el wrap de la temporada', () => {
   const mesas: Mesa[] = [
@@ -130,5 +150,40 @@ describe('las cuentas chicas', () => {
     expect(wrapListo(t, '2026-12-30')).toBe(true)
     expect(wrapListo({ ...t, hasta: null }, '2026-12-30')).toBe(false)
     expect(wrapListo(null, '2026-12-30')).toBe(true)
+  })
+})
+
+describe('el link del wrap, sin cuenta', () => {
+  const mesas: Mesa[] = Array.from({ length: 4 }, () => ({ Ana: [100, 180], Beto: [100, 20] }))
+  const t = (hasta: string | null): Temp => ({ id: 't', nombre: 'Clausura', desde: '2026-07-01', hasta })
+  const pedir = async (env: Env, ruta: string) => {
+    const url = new URL(`https://x/api/${ruta}`)
+    return (await rutas(new Request(url), env, {} as ExecutionContext, url))!
+  }
+
+  it('enseña las cartas de una temporada cerrada', async () => {
+    const r = await pedir(baseDe(mesas, null, [t('2026-08-31')]), 'wrap/l/t')
+    expect(r.status).toBe(200)
+    const texto = await r.text()
+    expect(texto).toContain('Ana')
+    // Ni con qué usuario entra la gente, ni la tabla entera.
+    expect(texto).not.toContain('login-')
+    expect(texto).not.toMatch(/usuarioId|detalle|caraACara/)
+  })
+
+  it('no enseña la que sigue corriendo, ni otra que no sea la del link', async () => {
+    expect((await pedir(baseDe(mesas, null, [t(null)]), 'wrap/l/t')).status).toBe(404)
+    expect((await pedir(baseDe(mesas, null, [t('2026-08-31')]), 'wrap/l/otra')).status).toBe(404)
+    expect((await pedir(baseDe(mesas, null, [t('2026-08-31')]), 'wrap/l/todo')).status).toBe(404)
+  })
+
+  it('una liga sin temporadas se comparte entera', async () => {
+    expect((await pedir(baseDe(mesas), 'wrap/l/todo')).status).toBe(200)
+  })
+
+  it('lo demás de la liga sigue pidiendo entrar', async () => {
+    const env = baseDe(mesas, null, [t('2026-08-31')])
+    for (const ruta of ['ligas/l', 'ligas/l/posiciones', 'ligas/l/partidas', 'wrap/l'])
+      expect((await pedir(env, ruta)).status).toBe(401)
   })
 })

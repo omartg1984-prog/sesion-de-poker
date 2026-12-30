@@ -2,9 +2,8 @@ import { ChevronRight, Loader2, MessageCircle, RotateCcw, Share2, X } from 'luci
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Avatar from '../../components/Avatar'
-import { linkDelWrap } from '../../components/LinkDelWrap'
 import Logo from '../../components/Logo'
-import type { Liga, TablaPosiciones } from '../../lib/api'
+import type { Liga as LigaEntera, TablaPosiciones, Temporada } from '../../lib/api'
 import { dibujarWrap } from '../../lib/imagenWrap'
 import { compartirTextoNativo, esNativo } from '../../lib/nativo'
 import { compartirLienzo } from '../../lib/shareImage'
@@ -13,6 +12,7 @@ import {
   armarWrap,
   conSigno,
   juntar,
+  linkDelWrap,
   mensajeDelWrap,
   wrapListo,
   type Carta,
@@ -30,6 +30,27 @@ import { useApp } from '../../store/app'
  */
 
 const SEGUNDOS = 7
+
+type Liga = Pick<LigaEntera, 'id' | 'nombre' | 'foto'>
+
+/** Cómo se llama y de cuándo a cuándo corrió. */
+export const nombreDelWrap = (t: Temporada | null) => ({
+  nombre: t?.nombre ?? 'Toda la historia',
+  corre: t?.hasta ? cuandoCorre(t) : '',
+})
+
+/** Manda al chat el link que lo abre sin cuenta. */
+export async function mandarWrap(liga: Liga, temporada: Temporada | null) {
+  const link = linkDelWrap(window.location.origin, liga.id, temporada?.id ?? null)
+  const texto = mensajeDelWrap(liga.nombre, temporada?.nombre ?? null, link)
+  try {
+    /* En el APK, la hoja del teléfono: el WebView no sabe abrir otra app por su cuenta. */
+    if (esNativo()) await compartirTextoNativo(texto, liga.nombre)
+    else window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener')
+  } catch {
+    useApp.getState().avisar('No se pudo abrir WhatsApp')
+  }
+}
 
 type Tono = 'papel' | 'rojo' | 'negro'
 
@@ -488,37 +509,12 @@ export default function InvitacionAlWrap({
   const datos = useMemo(() => armarWrap(tabla), [tabla])
   const temporada = tabla.temporadas.find((t) => t.id === tabla.temporada) ?? null
   const listo = wrapListo(temporada, new Date().toISOString().slice(0, 10))
-  const seVe = !!datos && (listo || soyAdmin)
+  if (!datos || (!listo && !soyAdmin)) return null
 
-  /* Si se llegó por el link, se abre solo. */
-  const pendiente = useApp((s) => s.wrapPendiente)
-  const wrapAbierto = useApp((s) => s.wrapAbierto)
-  const avisar = useApp((s) => s.avisar)
-  useEffect(() => {
-    if (!pendiente) return
-    if (seVe) setAbierto(true)
-    else avisar('El resumen de esa temporada todavía no está listo')
-    wrapAbierto()
-  }, [pendiente, seVe, avisar, wrapAbierto])
-
-  if (!datos || !seVe) return null
-
-  const invitar = async () => {
-    const texto = mensajeDelWrap(
-      liga.nombre,
-      temporada?.nombre ?? null,
-      linkDelWrap(liga.id, tabla.temporada),
-    )
-    try {
-      /* En el APK, la hoja del teléfono: el WebView no sabe abrir otra app por su cuenta. */
-      if (esNativo()) await compartirTextoNativo(texto, liga.nombre)
-      else window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener')
-    } catch {
-      avisar('No se pudo abrir WhatsApp')
-    }
-  }
-
-  const nombre = temporada?.nombre ?? 'Toda la historia'
+  /* "Siempre", en una liga con temporadas, incluye la que se está jugando: ésa se mira
+     desde adentro y no tiene link. */
+  const conLink = listo && (temporada !== null || tabla.temporadas.length === 0)
+  const { nombre, corre } = nombreDelWrap(temporada)
   return (
     <>
       <button
@@ -544,8 +540,8 @@ export default function InvitacionAlWrap({
           datos={datos}
           liga={liga}
           nombre={nombre}
-          corre={temporada?.hasta ? cuandoCorre(temporada) : ''}
-          onInvitar={listo ? () => void invitar() : null}
+          corre={corre}
+          onInvitar={conLink ? () => void mandarWrap(liga, temporada) : null}
           onCerrar={() => setAbierto(false)}
         />
       )}

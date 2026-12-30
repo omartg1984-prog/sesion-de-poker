@@ -18,8 +18,6 @@ interface Estado {
   vista: Vista
   ligaId: string | null
   partidaId: string | null
-  /** La temporada cuyo wrap hay que abrir al llegar a la liga, si se entró por su link. */
-  wrapPendiente: string | null
 
   aviso: string | null
 }
@@ -36,8 +34,6 @@ interface Acciones {
   irAHome: () => void
   irALiga: (ligaId: string) => void
   irAPartida: (partidaId: string, ligaId?: string) => void
-  irAlWrap: (ligaId: string, temporada: string) => void
-  wrapAbierto: () => void
   irAPerfil: () => void
   irAAdmin: () => void
 
@@ -51,7 +47,6 @@ export const useApp = create<Estado & Acciones>()((set, get) => ({
   vista: 'entrar',
   ligaId: null,
   partidaId: null,
-  wrapPendiente: null,
   aviso: null,
 
   comprobarSesion: async () => {
@@ -93,9 +88,6 @@ export const useApp = create<Estado & Acciones>()((set, get) => ({
   irALiga: (ligaId) => set({ vista: 'liga', ligaId, partidaId: null }),
   irAPartida: (partidaId, ligaId) =>
     set({ vista: 'partida', partidaId, ligaId: ligaId ?? get().ligaId }),
-  irAlWrap: (ligaId, wrapPendiente) =>
-    set({ vista: 'liga', ligaId, partidaId: null, wrapPendiente }),
-  wrapAbierto: () => set({ wrapPendiente: null }),
   irAPerfil: () => set({ vista: 'perfil' }),
   irAAdmin: () => set({ vista: 'admin' }),
 

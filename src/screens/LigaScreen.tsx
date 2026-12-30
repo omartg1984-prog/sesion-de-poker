@@ -123,7 +123,7 @@ export default function LigaScreen() {
    * tabla que contesta, que es la que manda el selector: así no hay dos versiones de la
    * verdad si otro admin movió las fechas mientras esta pantalla estaba abierta.
    */
-  const [pedida, setPedida] = useState<string | null>(() => useApp.getState().wrapPendiente)
+  const [pedida, setPedida] = useState<string | null>(null)
   /*
    * El palmarés. Se pide una sola vez y sólo cuando hace falta: cuesta una pasada por
    * temporada del lado del servidor y únicamente se mira en la vista de "Siempre".

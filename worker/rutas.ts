@@ -2,6 +2,7 @@ import { json } from './index'
 import { ganadorDe, leerJson, num, podioDe } from './podio'
 import { calcularPalmares, calcularPosiciones, esquemaDePuntos } from './posiciones'
 import { seEnciman } from './temporadas'
+import { wrapPublico } from './wrap'
 import {
   DIAS_SESION,
   FALLOS_PERMITIDOS,
@@ -255,6 +256,16 @@ export async function rutas(
     if (token)
       await env.DB.prepare('DELETE FROM sesiones WHERE token_hash = ?').bind(await hashearToken(token)).run()
     return json({ ok: true }, 200, { 'set-cookie': cookieBorrada(seguro) })
+  }
+
+  /* ===== el resumen de la temporada, que se abre con el puro link ===== */
+
+  if (partes[0] === 'wrap' && partes[1] && partes[2] && metodo === 'GET') {
+    const r = await wrapPublico(env, partes[1], decodeURIComponent(partes[2]))
+    const cabeceras = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }
+    return 'error' in r
+      ? json({ error: r.error }, r.estado, cabeceras)
+      : json(r, 200, cabeceras)
   }
 
   /* ===== de aquí en adelante hace falta sesión ===== */

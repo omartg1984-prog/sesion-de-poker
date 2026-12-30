@@ -1,78 +1,116 @@
+import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { api } from '../lib/api'
-import { conAviso, useApp } from '../store/app'
+import Logo from './Logo'
+import { api, ErrorApi, type WrapPublico } from '../lib/api'
+import { Wrap, mandarWrap, nombreDelWrap } from '../screens/liga/Wrap'
 
 /*
  * El link que abre el wrap: `?wrap=<liga>&temporada=<id>`.
  *
- * A propósito no lleva el código de la liga. Con el código cualquiera que reciba el
- * mensaje podría meterse, y aquí se está invitando a mirar, no a jugar: el que ya es de
- * la liga lo abre directo y el que no, no ve el dinero de nadie.
+ * Se ve sin cuenta: al que le llega por WhatsApp no se le puede pedir un PIN que ya no se
+ * acuerda para enseñarle quién ganó. Sólo se abre esto; lo demás de la liga sigue
+ * pidiendo entrar.
  *
- * Igual que la invitación, espera en la pestaña a que haya sesión.
+ * El link se queda en la dirección mientras el resumen está abierto, para que recargar no
+ * lo pierda, y se borra al cerrarlo.
  */
 
 const GUARDADO = 'onlycards_wrap'
 
-interface Pendiente {
+interface Pedido {
   liga: string
   temporada: string
 }
 
-export const linkDelWrap = (ligaId: string, temporada: string | null) =>
-  `${window.location.origin}/?wrap=${encodeURIComponent(ligaId)}&temporada=${encodeURIComponent(temporada ?? 'todo')}`
-
-function leer(): Pendiente | null {
+function leer(): Pedido | null {
   const params = new URLSearchParams(window.location.search)
   const liga = params.get('wrap')
-  if (liga) {
-    const p = { liga, temporada: params.get('temporada') || 'todo' }
-    params.delete('wrap')
-    params.delete('temporada')
-    const limpia = window.location.pathname + (params.toString() ? `?${params}` : '')
-    window.history.replaceState(null, '', limpia)
-    try {
-      sessionStorage.setItem(GUARDADO, JSON.stringify(p))
-    } catch {
-      /* en una pestaña privada no se puede guardar; vale para este rato */
-    }
-    return p
-  }
+  if (liga) return { liga, temporada: params.get('temporada') || 'todo' }
+  /* La versión anterior de la app borraba la dirección y lo dejaba guardado aquí: si el
+     teléfono se actualiza a media apertura, se recoge de este lado. */
   try {
     const crudo = sessionStorage.getItem(GUARDADO)
-    return crudo ? (JSON.parse(crudo) as Pendiente) : null
+    return crudo ? (JSON.parse(crudo) as Pedido) : null
   } catch {
     return null
   }
 }
 
-export default function LinkDelWrap() {
-  const usuario = useApp((s) => s.usuario)
-  const irAlWrap = useApp((s) => s.irAlWrap)
-  const [pendiente, setPendiente] = useState<Pendiente | null>(null)
+function olvidar() {
+  try {
+    sessionStorage.removeItem(GUARDADO)
+  } catch {
+    /* da igual */
+  }
+  const params = new URLSearchParams(window.location.search)
+  params.delete('wrap')
+  params.delete('temporada')
+  const limpia = window.location.pathname + (params.toString() ? `?${params}` : '')
+  window.history.replaceState(null, '', limpia)
+}
 
-  useEffect(() => setPendiente(leer()), [])
+export default function LinkDelWrap() {
+  const [pedido, setPedido] = useState(leer)
+  const [wrap, setWrap] = useState<WrapPublico | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [intento, setIntento] = useState(0)
 
   useEffect(() => {
-    if (!pendiente || !usuario) return
+    if (!pedido) return
     let cancelado = false
-    void (async () => {
-      /* Se pregunta antes de ir: a quien no es de la liga el servidor le dice por qué no,
-         en vez de dejarlo en una pantalla que nunca carga. */
-      const r = await conAviso(() => api.liga(pendiente.liga))
-      if (cancelado) return
-      try {
-        sessionStorage.removeItem(GUARDADO)
-      } catch {
-        /* da igual: de todos modos se limpia el estado */
-      }
-      setPendiente(null)
-      if (r) irAlWrap(pendiente.liga, pendiente.temporada)
-    })()
+    setError(null)
+    api
+      .wrap(pedido.liga, pedido.temporada)
+      .then((r) => !cancelado && setWrap(r))
+      .catch(
+        (e) => !cancelado && setError(e instanceof ErrorApi ? e.message : 'No se pudo abrir el resumen'),
+      )
     return () => {
       cancelado = true
     }
-  }, [pendiente, usuario, irAlWrap])
+  }, [pedido, intento])
 
-  return null
+  if (!pedido) return null
+
+  const cerrar = () => {
+    olvidar()
+    setPedido(null)
+  }
+
+  if (wrap) {
+    const { liga, temporada, datos } = wrap
+    return (
+      <Wrap
+        datos={datos}
+        liga={liga}
+        {...nombreDelWrap(temporada)}
+        onInvitar={() => void mandarWrap(liga, temporada)}
+        onCerrar={cerrar}
+      />
+    )
+  }
+
+  /* Tapa la pantalla de entrar: si se asomara, parecería que hay que entrar. */
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-noche-honda px-8 text-center text-white">
+      <Logo size={72} conFondo />
+      {error ? (
+        <>
+          <p role="alert" className="m-0 text-[16px] font-semibold">
+            {error}
+          </p>
+          <div className="flex w-full max-w-[280px] flex-col gap-2">
+            <button type="button" className="btn btn-marca" onClick={() => setIntento((n) => n + 1)}>
+              Intentar otra vez
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={cerrar}>
+              Ir a OnlyCards
+            </button>
+          </div>
+        </>
+      ) : (
+        <Loader2 size={22} className="animate-spin text-marca-alta" aria-label="Abriendo el resumen" />
+      )}
+    </div>
+  )
 }
