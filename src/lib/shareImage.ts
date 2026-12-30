@@ -492,25 +492,34 @@ const TITULO_COMPARTIR = 'Resultados de póker'
 
 /** Comparte el PNG con la hoja del sistema; si no se puede, lo descarga. */
 export async function compartirImagen(d: DatosImagen): Promise<'compartida' | 'descargada'> {
-  const blob = await lienzoABlob(await construirLienzo(d))
+  return compartirLienzo(await construirLienzo(d), NOMBRE_IMAGEN, TITULO_COMPARTIR)
+}
+
+/** Lo mismo, para un dibujo que ya está hecho. */
+export async function compartirLienzo(
+  cv: HTMLCanvasElement,
+  nombre: string,
+  titulo: string,
+): Promise<'compartida' | 'descargada'> {
+  const blob = await lienzoABlob(cv)
 
   /* Dentro del APK, el WebView no trae `navigator.share`: hay que pasar por el plugin. */
   if (esNativo()) {
-    await compartirArchivoNativo(blob, NOMBRE_IMAGEN, TITULO_COMPARTIR)
+    await compartirArchivoNativo(blob, nombre, titulo)
     return 'compartida'
   }
 
-  const archivo = new File([blob], NOMBRE_IMAGEN, { type: 'image/png' })
+  const archivo = new File([blob], nombre, { type: 'image/png' })
   if (navigator.canShare?.({ files: [archivo] })) {
     try {
-      await navigator.share({ files: [archivo], title: TITULO_COMPARTIR })
+      await navigator.share({ files: [archivo], title: titulo })
       return 'compartida'
     } catch (err) {
       // el usuario canceló la hoja de compartir: no descargamos a sus espaldas
       if (err instanceof DOMException && err.name === 'AbortError') return 'compartida'
     }
   }
-  descargarBlob(blob, NOMBRE_IMAGEN)
+  descargarBlob(blob, nombre)
   return 'descargada'
 }
 

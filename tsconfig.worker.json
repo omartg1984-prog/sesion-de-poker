@@ -13,5 +13,8 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["worker"]
+  // Esta prueba cruza el servidor con la app, y la app trae tipos de navegador que el
+  // Worker no tiene. La corre vitest igual que a las demás.
+  "include": ["worker"],
+  "exclude": ["worker/__tests__/wrap.test.ts"]
 }

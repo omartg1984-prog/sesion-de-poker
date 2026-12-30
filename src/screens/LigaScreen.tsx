@@ -25,6 +25,7 @@ import EditorFichas from '../components/EditorFichas'
 import NumInput from '../components/NumInput'
 import Sheet from '../components/Sheet'
 import Palmares from './liga/Palmares'
+import InvitacionAlWrap from './liga/Wrap'
 import { EditorDeTemporadas, EncabezadoDeTemporada } from './liga/Temporadas'
 import Avatar, { AvatarEditable } from '../components/Avatar'
 import Cara from '../components/Cara'
@@ -122,7 +123,7 @@ export default function LigaScreen() {
    * tabla que contesta, que es la que manda el selector: así no hay dos versiones de la
    * verdad si otro admin movió las fechas mientras esta pantalla estaba abierta.
    */
-  const [pedida, setPedida] = useState<string | null>(null)
+  const [pedida, setPedida] = useState<string | null>(() => useApp.getState().wrapPendiente)
   /*
    * El palmarés. Se pide una sola vez y sólo cuando hace falta: cuesta una pasada por
    * temporada del lado del servidor y únicamente se mira en la vista de "Siempre".
@@ -599,6 +600,11 @@ ${link}`
           </button>
         ))}
       </div>
+
+      {/* El resumen de la temporada, cuando ya hay temporada que resumir. */}
+      {tabla && (pestana === 'partidas' || pestana === 'posiciones') && (
+        <InvitacionAlWrap tabla={tabla} liga={liga} soyAdmin={soyAdmin} />
+      )}
 
       {pestana === 'posiciones' && (
         <>

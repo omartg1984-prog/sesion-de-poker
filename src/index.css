@@ -55,6 +55,35 @@
   }
 }
 
+/* El wrap de la temporada: la carta que cae a la mesa, lo que trae escrito y la barra
+   que cuenta cuánto le queda. */
+@keyframes repartir {
+  from {
+    opacity: 0;
+    transform: translate(38%, -16%) rotate(13deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes llenar {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes trazar {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 @layer base {
   html,
   body {

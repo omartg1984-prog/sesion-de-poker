@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react'
 import Logo from './components/Logo'
 import { useEffect } from 'react'
 import Invitacion from './components/Invitacion'
+import LinkDelWrap from './components/LinkDelWrap'
 import Toast from './components/Toast'
 import VersionNueva from './components/VersionNueva'
 import AdminScreen from './screens/AdminScreen'
@@ -48,6 +49,7 @@ export default function App() {
       )}
       {/* La invitación vive fuera de las pantallas: puede llegar esté donde esté. */}
       <Invitacion />
+      <LinkDelWrap />
       <Toast />
       {/* Y el aviso de que la app de este teléfono se quedó atrás. */}
       <VersionNueva />
