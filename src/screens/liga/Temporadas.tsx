@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { CalendarRange, Check, Plus, Trash2, X } from 'lucide-react'
+import { CalendarRange, Check, Flag, Plus, Trash2, X } from 'lucide-react'
 import type { Temporada } from '../../lib/api'
-import { cuandoCorre, semestreDe } from '../../lib/temporadas'
+import { cuandoCorre, diaCorto, semestreDe, type Cierre } from '../../lib/temporadas'
 
 /*
  * Las temporadas de la liga.
@@ -152,6 +152,8 @@ export function EditorDeTemporadas({
   onCrear,
   onCambiar,
   onQuitar,
+  sePuedeCerrar,
+  onCerrar,
 }: {
   temporadas: Temporada[]
   soyAdmin: boolean
@@ -163,6 +165,8 @@ export function EditorDeTemporadas({
   onCrear: (datos: { nombre: string; desde: string; hasta: string | null }) => void
   onCambiar: (id: string, cambios: { nombre: string; desde: string; hasta: string | null }) => void
   onQuitar: (id: string) => void
+  sePuedeCerrar: (t: Temporada) => boolean
+  onCerrar: (t: Temporada) => void
 }) {
   const [creando, setCreando] = useState(false)
   const [borrador, setBorrador] = useState<Borrador>(nueva)
@@ -242,7 +246,7 @@ export function EditorDeTemporadas({
                 </div>
               </>
             ) : (
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   disabled={!onVer}
@@ -284,6 +288,17 @@ export function EditorDeTemporadas({
                     >
                       <Trash2 size={15} strokeWidth={2.4} />
                     </button>
+                    {sePuedeCerrar(t) && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost w-full"
+                        disabled={ocupado}
+                        onClick={() => onCerrar(t)}
+                      >
+                        <Flag size={16} strokeWidth={2.4} />
+                        Cerrar temporada
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -332,6 +347,94 @@ export function EditorDeTemporadas({
             {temporadas.length === 0 ? 'Partir la liga en temporadas' : 'Nueva temporada'}
           </button>
         ))}
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ cerrarla */
+
+/** Lo que se lee antes de cerrar una temporada, y el botón que la cierra. */
+export function CerrarTemporada({
+  temporada,
+  cierre,
+  ocupado,
+  onCerrar,
+  onDejarlo,
+}: {
+  temporada: Temporada
+  cierre: Cierre
+  ocupado: boolean
+  onCerrar: (siguiente: { nombre: string; desde: string } | null) => void
+  onDejarlo: () => void
+}) {
+  const { siguiente } = cierre
+  const [abrir, setAbrir] = useState(siguiente !== null)
+  const [nombre, setNombre] = useState(siguiente?.nombre ?? '')
+  const conOtra = siguiente !== null && abrir
+
+  return (
+    <>
+      <p className="mt-0 mb-3 text-[14px] leading-snug text-ink">
+        <b>{temporada.nombre}</b> queda cerrada con {cierre.noches}{' '}
+        {cierre.noches === 1 ? 'noche' : 'noches'}, hasta la del <b>{diaCorto(cierre.hasta)}</b>.
+      </p>
+
+      {cierre.abiertas > 0 ? (
+        <div className="balance balance-off">
+          <Flag size={16} strokeWidth={2.4} />
+          <span>
+            {cierre.abiertas === 1
+              ? 'Hay una partida sin cerrar en esta temporada. Ciérrala primero para que cuente.'
+              : `Hay ${cierre.abiertas} partidas sin cerrar en esta temporada. Ciérralas primero para que cuenten.`}
+          </span>
+        </div>
+      ) : (
+        <p className="mt-0 mb-3 text-[13px] leading-snug text-ink-soft">
+          La tabla queda como está y el resumen de la temporada se abre para toda la liga.
+          {cierre.despues > 0 &&
+            (cierre.despues === 1
+              ? ' La partida que ya está programada para después pasa a la que sigue.'
+              : ` Las ${cierre.despues} partidas que ya están programadas para después pasan a la que sigue.`)}{' '}
+          Si te equivocas, se arregla con “Corregir”.
+        </p>
+      )}
+
+      {siguiente && cierre.abiertas === 0 && (
+        <div className="mb-3">
+          <label className="flex cursor-pointer items-center gap-2 text-[13.5px] font-semibold text-ink">
+            <input
+              type="checkbox"
+              checked={abrir}
+              onChange={(e) => setAbrir(e.target.checked)}
+              className="h-4 w-4 accent-[var(--color-marca)]"
+            />
+            Abrir la que sigue desde el {diaCorto(siguiente.desde)}
+          </label>
+          {abrir && (
+            <input
+              type="text"
+              value={nombre}
+              maxLength={24}
+              aria-label="Nombre de la temporada que sigue"
+              onChange={(e) => setNombre(e.target.value)}
+              className="mt-2 w-full rounded-xl border border-paper-line bg-white px-3 py-2.5 text-[16px] font-semibold text-ink outline-none focus:border-marca"
+            />
+          )}
+        </div>
+      )}
+
+      <button
+        type="button"
+        className="btn btn-marca mb-2 disabled:opacity-45"
+        disabled={ocupado || cierre.abiertas > 0 || (conOtra && !nombre.trim())}
+        onClick={() => onCerrar(conOtra ? { nombre: nombre.trim(), desde: siguiente.desde } : null)}
+      >
+        <Flag size={17} strokeWidth={2.4} />
+        Cerrar temporada
+      </button>
+      <button type="button" className="btn btn-ghost mb-2" onClick={onDejarlo}>
+        Todavía no
+      </button>
     </>
   )
 }

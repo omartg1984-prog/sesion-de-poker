@@ -1,3 +1,4 @@
+import { deMayorAMenor } from '../../lib/fichas'
 import { EPS, num } from '../../lib/money'
 import { leerJson, type Participacion } from '../../lib/api'
 import type { Distribution } from '../../lib/distribution'
@@ -73,7 +74,7 @@ export function calcularCuadre(
     for (const c of colores) contadasPorColor[c.key] = (contadasPorColor[c.key] ?? 0) + num(fichas[c.key])
   }
 
-  const fichas = colores.map((color) => {
+  const fichas = deMayorAMenor(colores).map((color) => {
     const entregadas = entregadasPorColor[color.key] ?? 0
     const contadas = contadasPorColor[color.key] ?? 0
     return { color, entregadas, contadas, dif: contadas - entregadas }

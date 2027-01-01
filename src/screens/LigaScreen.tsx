@@ -5,7 +5,6 @@ import {
   Banknote,
   CalendarPlus,
   CalendarRange,
-  ChevronRight,
   Calculator,
   Coins,
   Megaphone,
@@ -26,7 +25,8 @@ import NumInput from '../components/NumInput'
 import Sheet from '../components/Sheet'
 import Palmares from './liga/Palmares'
 import InvitacionAlWrap from './liga/Wrap'
-import { EditorDeTemporadas, EncabezadoDeTemporada } from './liga/Temporadas'
+import PartidasPorTemporada from './liga/PartidasPorTemporada'
+import { CerrarTemporada, EditorDeTemporadas, EncabezadoDeTemporada } from './liga/Temporadas'
 import Avatar, { AvatarEditable } from '../components/Avatar'
 import Cara from '../components/Cara'
 import LaLiga from './liga/LaLiga'
@@ -37,17 +37,17 @@ import Premios, { type Premio } from './liga/Premios'
 import Reglas from './liga/Reglas'
 import type { SeccionReglas } from '../lib/reglas'
 import { copyText } from '../lib/portapapeles'
-import Medalla from '../components/Medalla'
 import SelectorJugador from '../components/SelectorJugador'
 import { linkDeInvitacion } from '../components/Invitacion'
 import { compartirTextoNativo, esNativo } from '../lib/nativo'
-import { money, signed } from '../lib/money'
+import { money } from '../lib/money'
 import {
   api,
   type LaureaDeTemporada,
   type Liga,
   type Miembro,
   type PartidaResumen,
+  type Temporada,
   type Presume,
   type TablaPosiciones as Tabla,
   type TipoPartida,
@@ -56,6 +56,7 @@ import {
   type EsquemaPuntos,
 } from '../lib/api'
 import TablaPosiciones from './liga/TablaPosiciones'
+import { cierreDe, hoyAqui } from '../lib/temporadas'
 import { useRecargarAlVolver } from '../lib/recargar'
 import { conAviso, useApp } from '../store/app'
 import type { ChipColor } from '../store/types'
@@ -74,15 +75,6 @@ function instanteDe(fecha: string, hora: string): string | null {
   const [h, min] = hora.split(':').map(Number)
   if (![a, m, d, h, min].every(Number.isFinite)) return null
   return new Date(a, m - 1, d, h, min).toISOString()
-}
-
-function fechaLarga(iso: string) {
-  const [a, m, d] = iso.split('-').map(Number)
-  return new Date(a, m - 1, d).toLocaleDateString('es-MX', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  })
 }
 
 export default function LigaScreen() {
@@ -116,6 +108,8 @@ export default function LigaScreen() {
   const [puntosAbierto, setPuntosAbierto] = useState(false)
   const [gente, setGente] = useState(false)
   const [temporadasAbierto, setTemporadasAbierto] = useState(false)
+  /** La temporada que se está por cerrar, mientras se confirma. */
+  const [cerrando, setCerrando] = useState<Temporada | null>(null)
   const [ocupado, setOcupado] = useState(false)
   /*
    * Qué temporada se pide al servidor: el id de una, 'todo' para la liga entera, o null
@@ -237,6 +231,35 @@ export default function LigaScreen() {
     setPalmares(null)
     /* Mover las fechas cambia qué noches cuentan, así que la tabla se vuelve a pedir. */
     if (r) void cargarTabla(pedida)
+  }
+
+  /*
+   * Cerrarla: se le pone fecha y, si se pidió, se abre la que sigue.
+   *
+   * En ese orden, porque mientras la vieja siga corriendo las dos se encimarían. Se queda
+   * viendo la que se cerró, que es la que todos quieren ver: ahí están el campeón y el
+   * resumen.
+   */
+  const cerrarTemporada = async (
+    t: Temporada,
+    hasta: string,
+    siguiente: { nombre: string; desde: string } | null,
+  ) => {
+    if (ocupado) return
+    setOcupado(true)
+    const r = await conAviso(() => api.cambiarTemporada(ligaId, t.id, { hasta }))
+    const otra =
+      r && siguiente
+        ? await conAviso(() => api.crearTemporada(ligaId, { ...siguiente, hasta: null }))
+        : null
+    setOcupado(false)
+    if (!r) return
+    setCerrando(null)
+    setPalmares(null)
+    /* Si la nueva falló, el aviso de por qué ya salió y no hay que taparlo. */
+    if (!siguiente) avisar(`${t.nombre} quedó cerrada`)
+    else if (otra) avisar(`${t.nombre} quedó cerrada y empezó ${siguiente.nombre}`)
+    verTemporada(t.id)
   }
 
   const quitarTemporada = async (id: string) => {
@@ -439,6 +462,10 @@ ${link}`
       irAHome()
     }
   }
+
+  const cierre = cerrando
+    ? cierreDe(cerrando, partidas, tabla?.temporadas ?? [], hoyAqui())
+    : null
 
   if (!liga) {
     return (
@@ -657,59 +684,16 @@ ${link}`
               {soyAdmin ? 'Crea la primera.' : 'Un admin tiene que crearlas.'}
             </p>
           ) : (
-            <ul className="m-0 mb-3 list-none p-0">
-              {partidas.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => irAPartida(p.id, ligaId)}
-                    className="flex w-full cursor-pointer items-start gap-2.5 border-none border-b border-dashed border-paper-line bg-transparent px-0.5 py-3 text-left last:border-b-0"
-                  >
-                    {p.tipo === 'torneo' ? (
-                      <Trophy size={17} className="shrink-0 text-marca-tinta" strokeWidth={2.3} />
-                    ) : (
-                      <Banknote size={17} className="shrink-0 text-marca-tinta" strokeWidth={2.3} />
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <b className="block truncate text-[15px] text-ink">
-                        {p.nombre || fechaLarga(p.fecha)}
-                      </b>
-                      <span className="block text-xs text-ink-soft">
-                        {p.nombre ? `${fechaLarga(p.fecha)} · ` : ''}
-                        {p.jugadores} {p.jugadores === 1 ? 'jugador' : 'jugadores'}
-                        {p.estado === 'abierta' && ' · en juego'}
-                      </span>
-
-                      {/* Cómo quedó esa noche, sin tener que entrar a verla. */}
-                      {p.podio && p.podio.length > 0 && (
-                        <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                          {p.podio.map((q) => (
-                            <span key={q.usuarioId} className="flex items-center gap-1">
-                              <Medalla lugar={q.lugar} size={13} />
-                              <span className="max-w-[86px] truncate text-[12px] font-semibold text-ink">
-                                {q.nombre}
-                              </span>
-                              <span
-                                className={`text-[12px] font-bold tabular-nums ${
-                                  q.resultado > 0
-                                    ? 'text-win'
-                                    : q.resultado < 0
-                                      ? 'text-loss'
-                                      : 'text-ink-soft'
-                                }`}
-                              >
-                                {signed(q.resultado)}
-                              </span>
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                    </span>
-                    <ChevronRight size={18} className="shrink-0 text-ink-soft/45" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <PartidasPorTemporada
+              partidas={partidas}
+              temporadas={tabla?.temporadas ?? []}
+              onAbrir={(id) => irAPartida(id, ligaId)}
+              onVerTabla={(id) => {
+                verTemporada(id)
+                setPestana('posiciones')
+              }}
+              onCerrar={soyAdmin ? setCerrando : undefined}
+            />
           )}
 
           {soyAdmin && (
@@ -1178,7 +1162,31 @@ ${link}`
           onCrear={(datos) => void crearTemporada(datos)}
           onCambiar={(id, cambios) => void cambiarTemporada(id, cambios)}
           onQuitar={(id) => void quitarTemporada(id)}
+          sePuedeCerrar={(t) =>
+            cierreDe(t, partidas, tabla?.temporadas ?? [], hoyAqui()) !== null
+          }
+          onCerrar={(t) => {
+            setTemporadasAbierto(false)
+            setCerrando(t)
+          }}
         />
+      </Sheet>
+
+      <Sheet
+        abierta={cerrando !== null && cierre !== null}
+        onCerrar={() => setCerrando(null)}
+        titulo="Cerrar temporada"
+      >
+        {cerrando && cierre && (
+          <CerrarTemporada
+            key={cerrando.id}
+            temporada={cerrando}
+            cierre={cierre}
+            ocupado={ocupado}
+            onCerrar={(siguiente) => void cerrarTemporada(cerrando, cierre.hasta, siguiente)}
+            onDejarlo={() => setCerrando(null)}
+          />
+        )}
       </Sheet>
 
       <Sheet abierta={fichas} onCerrar={() => setFichas(false)} titulo="Inventario de fichas">

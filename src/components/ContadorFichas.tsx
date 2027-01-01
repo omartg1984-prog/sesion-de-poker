@@ -1,6 +1,7 @@
 import { Minus, Plus } from 'lucide-react'
 import Chip from './Chip'
 import NumInput from './NumInput'
+import { deMayorAMenor } from '../lib/fichas'
 import { money, num } from '../lib/money'
 import type { ChipColor, Chips } from '../store/types'
 
@@ -38,9 +39,13 @@ export default function ContadorFichas({
   valores,
   formato = money,
 }: Props) {
+  /* De la que más vale a la que menos, que es como se apilan para contarlas. Con lo que
+     valen esta noche, y sólo al dibujar: el orden en que la liga las guardó no se toca. */
+  const orden = deMayorAMenor(colores, valores)
+
   return (
     <ul className="m-0 list-none p-0">
-      {colores.map((c) => {
+      {orden.map((c) => {
         const cantidad = num(fichas[c.key])
         const vale = cantidad * num(valores?.[c.key] ?? c.value)
         return (
