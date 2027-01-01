@@ -1,9 +1,10 @@
 import { AlertTriangle, Check, Plus, X } from 'lucide-react'
-import ContadorFichas from '../../components/ContadorFichas'
+import { useState } from 'react'
 import NumInput from '../../components/NumInput'
 import Medalla from '../../components/Medalla'
 import MoneyInput from '../../components/MoneyInput'
 import ShareBlock from '../../components/ShareBlock'
+import ContarFichas, { FichasContadas, type PorContar } from './ContarFichas'
 import Inventario from './Inventario'
 import PlanDeFichas from './PlanDeFichas'
 import RepartoDinero from './RepartoDinero'
@@ -19,7 +20,6 @@ import {
   ENTRADA_POR_DEFECTO,
   FichasDelJugador,
   aplicarRepartoATodos,
-  GuardarConteo,
   InventarioUsado,
   ListaDeLaMesa,
   calcularRepartoCash,
@@ -59,6 +59,9 @@ export default function PartidaCash({
   recargar,
   onRedondeo,
 }: PropsPestana & { pestana: PestanaCash; onRedondeo: (paso: number) => void }) {
+  /** A quién se le están contando las fichas ahora mismo. */
+  const [contando, setContando] = useState<string | null>(null)
+
   const conTotales = datos.participaciones.map((p) => {
     const invertido = invertidoDe(p)
     const final = finalDe(p, colores)
@@ -320,6 +323,12 @@ export default function PartidaCash({
      * renglón. En una mesa de ocho, lo que estorba para llegar al que falta son los seis
      * que ya quedaron: siguen ahí para poder revisarlos, pero sin ocupar la pantalla.
      */
+    const porContar = (p: (typeof conTotales)[number]): PorContar => ({
+      id: p.id,
+      nombre: p.nombre,
+      fichas: leerJson<Chips>(p.fichas_final, {}),
+      contado: estaContado(p),
+    })
     const abiertos = conTotales.filter((p) => !p.cerrado_en)
     const cerrados = conTotales.filter((p) => p.cerrado_en)
     return (
@@ -329,7 +338,7 @@ export default function PartidaCash({
             <span>Cash out</span>
           </p>
           <p className="m-0 text-[13px] leading-snug text-ink-soft">
-            Cuenta las fichas de cada quien. Puedes teclear la cantidad o ir sumando con −/+. Llevas{' '}
+            Toca a cada quien para contar sus fichas, de la que más vale a la que menos. Llevas{' '}
             <b className="text-ink">
               {contados} de {conTotales.length}
             </b>
@@ -348,7 +357,6 @@ export default function PartidaCash({
         </section>
 
         {abiertos.map((p) => {
-          const fichas = leerJson<Chips>(p.fichas_final, {})
           const yaContado = estaContado(p)
           return (
             <section
@@ -371,23 +379,11 @@ export default function PartidaCash({
                 )}
               </div>
 
-              <ContadorFichas
+              <FichasContadas
+                jugador={porContar(p)}
                 colores={colores}
-                fichas={fichas}
                 deshabilitado={!puedeContar}
-                onChange={(key, v) => {
-                  const nuevas = { ...fichas, [key]: v }
-                  tocar(p.id, { fichas_final: JSON.stringify(nuevas) }, { fichasFinal: nuevas })
-                }}
-              />
-
-              <GuardarConteo
-                id={p.id}
-                fichas={fichas}
-                contado={yaContado}
-                registrado={p.contadas_por !== null}
-                onGuardado={recargar}
-                deshabilitado={!puedeContar}
+                onContar={() => setContando(p.id)}
               />
 
               {/* Lo que cobra y lo que se le dio, uno al lado del otro: es la
@@ -455,7 +451,7 @@ export default function PartidaCash({
               {puedeEditar && (p.pagado !== null || p.final <= EPS) && (
                 <button
                   type="button"
-                  className="btn btn-marca mt-3"
+                  className={`btn ${yaContado ? 'btn-marca' : 'btn-ghost'} mt-3`}
                   onClick={() =>
                     tocar(
                       p.id,
@@ -523,6 +519,17 @@ export default function PartidaCash({
           subtitulo={datos.partida.nombre || datos.partida.fecha}
           onRedondeo={onRedondeo}
           onPago={(id, pagado) => tocar(id, { pagado }, { pagado })}
+        />
+
+        <ContarFichas
+          jugadores={abiertos.map(porContar)}
+          contando={contando}
+          colores={colores}
+          formato={money}
+          salieron={yaRepartidas}
+          otros={cerrados.map((p) => leerJson<Chips>(p.fichas_final, {}))}
+          onCambiar={setContando}
+          onGuardado={recargar}
         />
 
         <Inventario cuadre={cuadre} />

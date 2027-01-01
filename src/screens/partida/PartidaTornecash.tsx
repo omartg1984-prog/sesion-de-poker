@@ -1,11 +1,12 @@
 import { AlertTriangle, Check, RotateCcw } from 'lucide-react'
-import ContadorFichas from '../../components/ContadorFichas'
+import { useState } from 'react'
 import Medalla from '../../components/Medalla'
 import NumInput from '../../components/NumInput'
 import ShareBlock from '../../components/ShareBlock'
 import Stepper from '../../components/Stepper'
 import Premios from '../liga/Premios'
 import RepartoDinero from './RepartoDinero'
+import ContarFichas, { FichasContadas, type PorContar } from './ContarFichas'
 import Inventario from './Inventario'
 import { calcularCuadre } from './cuadre'
 import { leerJson, type ConfigTorneo, type Participacion } from '../../lib/api'
@@ -15,7 +16,6 @@ import { avisosDe, bolsaDe, cuotaDeRecompra, puestoPor, tablaTornecash } from '.
 import type { ChipColor, Chips } from '../../store/types'
 import {
   FichasDelJugador,
-  GuardarConteo,
   InventarioUsado,
   ListaDeLaMesa,
   aplicarRepartoATodos,
@@ -87,6 +87,9 @@ export default function PartidaTornecash({
   cambiarTorneo: (t: ConfigTorneo) => void
   onRedondeo: (paso: number) => void
 }) {
+  /** A quién se le están contando las fichas ahora mismo. */
+  const [contando, setContando] = useState<string | null>(null)
+
   const tabla = tablaTornecash(datos.participaciones, torneo, colores)
   const bolsa = bolsaDe(datos.participaciones, torneo)
   const avisos = avisosDe(datos.participaciones, torneo)
@@ -210,6 +213,15 @@ export default function PartidaTornecash({
      * orden. Así arriba queda siempre lo que falta por hacer, y la mesa se va
      * ordenando sola conforme la gente se levanta.
      */
+    const estaContado = (p: Participacion) => p.contadas_por !== null || laDe(p).finales > 0
+    const porContar = (p: Participacion): PorContar => ({
+      id: p.id,
+      nombre: p.nombre,
+      fichas: leerJson<Chips>(p.fichas_final, {}),
+      contado: estaContado(p),
+    })
+    const { usage } = repartoDeTornecash(datos.participaciones, colores, torneo)
+    const salieron = Object.fromEntries(colores.map((c) => [c.key, usage[c.key]?.used ?? 0]))
     const abiertos = datos.participaciones.filter((p) => !p.cerrado_en)
     const cerrados = [...datos.participaciones.filter((p) => p.cerrado_en)].sort(
       (a, b) => laDe(b).neta - laDe(a).neta,
@@ -239,8 +251,7 @@ export default function PartidaTornecash({
             misma tarjeta, que es lo que se tiene enfrente cuando alguien se levanta. */}
         {abiertos.map((p) => {
           const x = laDe(p)
-          const fichas = leerJson<Chips>(p.fichas_final, {})
-          const yaContado = p.contadas_por !== null || x.finales > 0
+          const yaContado = estaContado(p)
           return (
             <section key={p.id} className="panel">
               <div className="mb-2 flex items-center gap-2">
@@ -255,24 +266,11 @@ export default function PartidaTornecash({
                 )}
               </div>
 
-              <ContadorFichas
+              <FichasContadas
+                jugador={porContar(p)}
                 colores={colores}
-                fichas={fichas}
-                formato={puntos}
                 deshabilitado={!puedeContar}
-                onChange={(key, v) => {
-                  const nuevas = { ...fichas, [key]: v }
-                  tocar(p.id, { fichas_final: JSON.stringify(nuevas) }, { fichasFinal: nuevas })
-                }}
-              />
-
-              <GuardarConteo
-                id={p.id}
-                fichas={fichas}
-                contado={yaContado}
-                registrado={p.contadas_por !== null}
-                onGuardado={recargar}
-                deshabilitado={!puedeContar}
+                onContar={() => setContando(p.id)}
               />
 
               {/* La resta de la noche, en puntos y nada más. */}
@@ -292,7 +290,7 @@ export default function PartidaTornecash({
               {puedeEditar && (
                 <button
                   type="button"
-                  className="btn btn-marca mt-3"
+                  className={`btn ${yaContado ? 'btn-marca' : 'btn-ghost'} mt-3`}
                   onClick={() =>
                     tocar(p.id, { cerrado_en: new Date().toISOString() }, { cerrado: true })
                   }
@@ -304,6 +302,17 @@ export default function PartidaTornecash({
             </section>
           )
         })}
+
+        <ContarFichas
+          jugadores={abiertos.map(porContar)}
+          contando={contando}
+          colores={colores}
+          formato={puntos}
+          salieron={salieron}
+          otros={cerrados.map((p) => leerJson<Chips>(p.fichas_final, {}))}
+          onCambiar={setContando}
+          onGuardado={recargar}
+        />
 
         {cerrados.length > 0 && (
           <section className="panel">

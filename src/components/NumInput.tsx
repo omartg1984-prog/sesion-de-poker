@@ -49,6 +49,9 @@ export default function NumInput({
       className={className}
       onFocus={() => {
         focused.current = true
+        /* El cero escrito estorba: con el cursor a su izquierda, un 4 se vuelve 40. Se
+           quita al entrar y, si no se escribió nada, vuelve al salir. */
+        if (num(text) === 0) setText('')
       }}
       onBlur={() => {
         focused.current = false

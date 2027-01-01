@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ChevronRight, RotateCcw, Save, Users } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, RotateCcw, Users } from 'lucide-react'
 import { useState } from 'react'
 import Chip from '../../components/Chip'
 import NumInput from '../../components/NumInput'
@@ -15,9 +15,8 @@ import {
 import type { DatosTabla } from '../../lib/imagenTablas'
 import { EPS, money, num } from '../../lib/money'
 import { ENTRADA_POR_DEFECTO } from '../../lib/plan-fichas'
-import { api, leerJson, type DetallePartida, type Participacion } from '../../lib/api'
+import { leerJson, type DetallePartida, type Participacion } from '../../lib/api'
 import { repartoPara } from '../../lib/reparto-de-la-casa'
-import { conAviso } from '../../store/app'
 import type { ChipColor, Chips } from '../../store/types'
 
 /** Lo que cada pestaña necesita para trabajar. */
@@ -393,90 +392,6 @@ export function FichasDelJugador({
         )}
       </p>
     </div>
-  )
-}
-
-/**
- * El botón de "ya conté las de éste".
- *
- * Las cantidades se guardan solas mientras se teclean, pero eso en la mesa no se ve:
- * quien cuenta no sabe si lo que escribió ya salió de su teléfono, y con cuatro
- * personas contando a la vez esa duda cuesta tiempo. Este botón lo manda en el
- * momento y lo dice.
- *
- * No congela nada: si el conteo quedó mal se sigue corrigiendo, el botón vuelve a
- * ponerse en "guardar" y se aprieta otra vez.
- */
-export function GuardarConteo({
-  id,
-  fichas,
-  contado,
-  registrado,
-  onGuardado,
-  deshabilitado,
-}: {
-  id: string
-  fichas: Chips
-  contado: boolean
-  /**
-   * Si ya quedó apuntado quién le contó las fichas.
-   *
-   * Hace falta por el que se va sin una sola ficha. Antes el botón sólo salía cuando
-   * había algo distinto que guardar, y a ése no hay nada que cambiarle: su conteo es
-   * cero y cero era lo que ya decía la pantalla. Se quedaba sin poder guardarse, sin
-   * poder cerrarse, y la noche entera sin poder cerrar. Con esto el botón sale igual,
-   * para dejar dicho que su cero está contado.
-   */
-  registrado?: boolean
-  /**
-   * Se llama la primera vez que queda apuntado quién contó.
-   *
-   * La pantalla de arriba lleva su propia cuenta de "llevas 3 de 4" y de quién frena el
-   * cierre, y eso lo sabe el servidor en cuanto se guarda. Sin este aviso, el que se
-   * fue sin fichas se guardaba bien y la pantalla seguía diciendo que faltaba.
-   */
-  onGuardado?: () => void
-  deshabilitado?: boolean
-}) {
-  const actual = JSON.stringify(fichas)
-  /* Lo que ya estaba al abrir la pantalla vino del servidor: eso ya está guardado. */
-  const [guardado, setGuardado] = useState(actual)
-  const [marcado, setMarcado] = useState(registrado !== false)
-  const [guardando, setGuardando] = useState(false)
-  const alDia = guardado === actual && marcado
-  const vacio = Object.values(fichas).every((n) => !n)
-
-  if (deshabilitado) return null
-  if (alDia && !contado) return null
-
-  if (alDia)
-    return (
-      <p className="mt-2.5 mb-0 flex items-center justify-center gap-1.5 text-[12px] font-semibold text-win-tinta">
-        <Check size={13} strokeWidth={3} />
-        Conteo guardado
-      </p>
-    )
-
-  return (
-    <button
-      type="button"
-      className="btn btn-marca mt-2.5 disabled:opacity-45"
-      disabled={guardando}
-      onClick={async () => {
-        setGuardando(true)
-        const primera = !marcado
-        const r = await conAviso(() => api.guardarParticipacion(id, { fichasFinal: fichas }))
-        setGuardando(false)
-        if (r) {
-          setGuardado(actual)
-          setMarcado(true)
-          if (primera) onGuardado?.()
-        }
-      }}
-    >
-      <Save size={16} strokeWidth={2.5} />
-      {guardando ? 'Guardando…' : vacio ? 'Apuntar que se fue sin fichas' : 'Guardar conteo'}
-    </button>
   )
 }
 
