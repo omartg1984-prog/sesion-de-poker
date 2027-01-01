@@ -45,6 +45,10 @@ interface PropsComunes {
 const totalDe = (colores: ChipColor[], fichas: Chips) =>
   colores.reduce((t, c) => t + num(fichas[c.key]) * num(c.value), 0)
 
+/** Cómo van las de un color en toda la mesa. */
+const loQueFalta = (n: number) =>
+  n === 0 ? 'completas' : n > 0 ? `${n === 1 ? 'falta' : 'faltan'} ${n}` : `${n === -1 ? 'sobra' : 'sobran'} ${-n}`
+
 /* ------------------------------------------------------------------ en la tarjeta */
 
 /** Lo contado, en un renglón, y el botón para contarlas o corregirlas. */
@@ -109,6 +113,7 @@ function Jugador({
   colores,
   formato,
   disponibles,
+  salieron,
   onGuardado,
   onSalir,
 }: PropsComunes & {
@@ -119,6 +124,8 @@ function Jugador({
   sigue: PorContar | null
   /** Cuántas de cada color puede tener éste: las que salieron menos las de los demás. */
   disponibles: Record<string, number>
+  /** Cuántas de cada color salieron de la caja en toda la noche. */
+  salieron: Record<string, number>
   onGuardado: (siguiente: string | null) => void
   onSalir: () => void
 }) {
@@ -207,6 +214,10 @@ function Jugador({
           const n = num(c.fichas[x.key])
           const aqui = i === c.en
           const pasada = deMas.includes(x)
+          /* Las que faltan en toda la mesa, ya descontando lo que se lleva tecleado. */
+          const faltan = num(disponibles[x.key]) - n
+          const sinUsar = faltan === 0 && n === 0 && num(salieron[x.key]) === 0
+          const queda = sinUsar ? 'no salieron' : loQueFalta(faltan)
           return (
             <li key={x.key}>
               <button
@@ -215,7 +226,7 @@ function Jugador({
                 }}
                 type="button"
                 aria-current={aqui ? 'true' : undefined}
-                aria-label={`${x.label}: ${n}`}
+                aria-label={`${x.label}: ${n}, ${queda}`}
                 onClick={() => dar({ tipo: 'ir', a: i })}
                 className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl border-none px-2 py-1.5 text-left text-ink ${
                   aqui ? 'bg-white ring-2 ring-marca' : 'bg-transparent'
@@ -224,8 +235,16 @@ function Jugador({
                 <Chip color={x} size={34} />
                 <span className="min-w-0 flex-1">
                   <b className="block truncate text-[15px] leading-tight">{x.label}</b>
-                  <span className="block text-[12.5px] text-ink-soft tabular-nums">
-                    {formato(num(x.value))} c/u
+                  <span className="block text-[12.5px] leading-snug text-ink-soft tabular-nums">
+                    <span className="whitespace-nowrap">{formato(num(x.value))} c/u</span>
+                    {' · '}
+                    <b
+                      className={`whitespace-nowrap ${
+                        sinUsar ? 'font-normal' : faltan > 0 ? 'text-ink' : faltan === 0 ? 'text-win-tinta' : 'text-loss'
+                      }`}
+                    >
+                      {queda}
+                    </b>
                   </span>
                 </span>
                 <b
@@ -236,7 +255,7 @@ function Jugador({
                   {n}
                 </b>
                 <span
-                  className={`w-[76px] shrink-0 text-right font-display text-[16px] font-bold tabular-nums ${
+                  className={`w-[66px] shrink-0 text-right font-display text-[16px] font-bold tabular-nums ${
                     n > 0 ? 'text-ink' : 'text-ink-soft/50'
                   }`}
                 >
@@ -426,6 +445,7 @@ export default function ContarFichas({
           colores={colores}
           formato={formato}
           disponibles={disponibles}
+          salieron={salieron}
           onGuardado={(siguiente) => {
             onGuardado()
             onCambiar(siguiente)
